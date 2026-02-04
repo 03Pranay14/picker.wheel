@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Picker Wheel Pro (Stealth Mode)</title>
+    <style>
+        /* --- RESET & BASICS --- */
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            overflow: hidden;
+            color: #333;
+        }
+
+        /* --- LAYOUT --- */
+        .container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Left Side: The Wheel */
+        .wheel-section {
+            flex: 65; /* 65% width */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #ffffff;
+            position: relative;
+            box-shadow: inset -5px 0 10px rgba(0,0,0,0.02);
+        }
+
+        /* Right Side: Inputs Panel */
+        .input-section {
+            flex: 35; /* 35% width */
+            min-width: 300px;
+            background-color: #fff;
+            display: flex;
+            flex-direction: column;
+            border-left: 1px solid #ddd;
+        }
+
+        /* --- INPUTS UI --- */
+        .panel-header {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+            background: #fff;
+        }
+
+        .header-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #111;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .count-badge {
+            background: #eee;
+            color: #555;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 14px;
+            border: 1px solid #ddd;
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .tool-btn {
+            background: #f0f2f5;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            color: #555;
+            transition: background 0.2s;
+        }
+        .tool-btn:hover { background: #e4e6eb; }
+
+        .input-area-container {
+            flex-grow: 1;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            background: #f9f9f9;
+        }
+
+        /* The main input box */
+        textarea {
+            width: 100%;
+            flex-grow: 1;
+            border: none;
+            padding: 20px;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 16px;
+            line-height: 1.6;
+            resize: none;
+            outline: none;
+            background: #f9f9f9;
+            color: #333;
+        }
+        
+        textarea::placeholder { color: #aaa; }
+
+        /* Fake "Input Row" look for the placeholder area */
+        .input-header-fake {
+            display: flex;
+            align-items: center;
+            background: #e4e6eb;
+            padding: 10px 20px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #555;
+            border-top: 1px solid #ddd;
+            border-bottom: 1px solid #ddd;
+        }
+
+        /* --- WHEEL VISUALS --- */
+        .wheel-wrapper {
+            position: relative;
+            width: 85vh;
+            height: 85vh;
+            max-width: 650px;
+            max-height: 650px;
+            filter: drop-shadow(0 15px 35px rgba(0,0,0,0.1));
+        }
+
+        canvas { width: 100%; height: 100%; display: block; border-radius: 50%; }
+
+        .pointer {
+            position: absolute;
+            top: 50%; right: -25px;
+            transform: translateY(-50%) rotate(-90deg);
+            width: 0; height: 0;
+            border-left: 25px solid transparent;
+            border-right: 25px solid transparent;
+            border-top: 50px solid #333;
+            z-index: 20;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2));
+        }
+
+        /* Center Spin Button */
+        .spin-btn {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90px; height: 90px;
+            background: #333;
+            border-radius: 50%;
+            border: 5px solid #ffffff;
+            box-shadow: 0 0 0 1px #ddd;
+            display: flex; align-items: center; justify-content: center;
+            z-index: 30; cursor: pointer;
+            transition: transform 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .spin-btn:hover { transform: translate(-50%, -50%) scale(1.1); background: #111; }
+        .spin-text { color: white; font-weight: 800; font-size: 18px; letter-spacing: 1px; }
+
+        /* --- MODAL --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 100;
+            backdrop-filter: blur(2px);
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-content {
+            background: white; padding: 40px 50px; border-radius: 16px;
+            text-align: center; min-width: 320px;
+            transform: scale(0.8); transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+        }
+        .modal-overlay.active .modal-content { transform: scale(1); }
+        .result-value { font-size: 50px; font-weight: 800; color: #333; margin: 15px 0 30px 0; }
+        .close-btn {
+            background: #333; color: white; border: none; padding: 12px 30px;
+            border-radius: 50px; font-weight: 600; cursor: pointer; font-size: 16px;
+            transition: background 0.2s;
+        }
+        .close-btn:hover { background: #000; }
+
+        /* Ads Footer placeholder */
+        .footer-ad {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            background: #fff8e1; border-top: 1px solid #ffe082;
+            height: 60px; display: flex; align-items: center; justify-content: center;
+            font-size: 13px; color: #888; z-index: 50;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="wheel-section">
+            <div class="wheel-wrapper">
+                <div class="pointer"></div>
+                <canvas id="wheelCanvas" width="800" height="800"></canvas>
+                <div class="spin-btn" id="spinBtn"><span class="spin-text">SPIN</span></div>
+            </div>
+        </div>
+
+        <div class="input-section">
+            <div class="panel-header">
+                <div class="header-title">
+                    <span>Main INPUTS</span>
+                    <span class="count-badge" id="countBadge">15</span>
+                </div>
+                <div class="toolbar">
+                    <button class="tool-btn">Shuffle</button>
+                    <button class="tool-btn">Sort</button>
+                    <button class="tool-btn">Images</button>
+                </div>
+            </div>
+            
+            <div class="input-header-fake">
+                <span>Label</span>
+                <span style="margin-left: auto; color:#999; font-weight:400;">Type or paste multiple line</span>
+            </div>
+
+            <div class="input-area-container">
+                <textarea id="optInput" placeholder="Enter options here..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="modal">
+        <div class="modal-content">
+            <h2 style="margin:0; color:#888; font-size:16px; text-transform:uppercase; letter-spacing:1px;">We have a winner</h2>
+            <div class="result-value" id="resultValue">?</div>
+            <button class="close-btn" id="closeModal">OK</button>
+        </div>
+    </div>
+
+    <div class="footer-ad">
+        <span style="background:#f0ad4e; color:white; padding:2px 5px; border-radius:3px; font-weight:bold; margin-right:10px; font-size:10px;">Ad</span>
+        Save 55% on Creative Cloud Pro.
+    </div>
+
+    <script>
+        // --- DOM ELEMENTS ---
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const optInput = document.getElementById('optInput');
+        const countBadge = document.getElementById('countBadge');
+        const modal = document.getElementById('modal');
+        const resultValue = document.getElementById('resultValue');
+        const closeModal = document.getElementById('closeModal');
+
+        // --- DATA STATE ---
+        let items = [];
+        let currentRotation = 0;
+        let isSpinning = false;
+        
+        // --- RIGGED LOGIC SETUP ---
+        // This is hidden in the code. 
+        // Logic: If the items on the wheel match these numbers, we pick them in THIS order.
+        // If the items are random text, we pick the FIRST item in the list (FIFO).
+        const secretSequence = ["7", "5", "9", "3", "10", "4", "11", "2", "1", "12", "8", "14", "13", "6", "15"];
+        let secretIndex = 0; // Tracks progress through the secret sequence
+
+        // Colors (Picker Wheel Style)
+        const colors = [
+            '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', 
+            '#FF9F40', '#8AC926', '#1982C4', '#6A4C93', '#F15BB5',
+            '#E59866', '#D7BDE2', '#F0B27A', '#7DCEA0', '#C39BD3'
+        ];
+
+        // --- INITIALIZATION ---
+        // Default values to match your request
+        optInput.value = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15";
+
+        function updateData() {
+            // Split by newline and remove empty lines
+            items = optInput.value.split('\n').map(line => line.trim()).filter(line => line !== '');
+            countBadge.innerText = items.length;
+            drawWheel();
+        }
+
+        optInput.addEventListener('input', updateData);
+
+        // --- DRAW WHEEL ---
+        function drawWheel() {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = canvas.width / 2 - 20;
+            const arc = (Math.PI * 2) / (items.length || 1);
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Empty State
+            if (items.length === 0) {
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+                ctx.fillStyle = "#f0f2f5";
+                ctx.fill();
+                return;
+            }
+
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(currentRotation * Math.PI / 180);
+
+            items.forEach((item, i) => {
+                const angle = i * arc;
+                
+                // Draw Segment
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, radius, angle, angle + arc);
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.fill();
+                
+                // White Divider
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                // Draw Text
+                ctx.save();
+                ctx.rotate(angle + arc / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#fff";
+                
+                // Adaptive Font Size
+                let fontSize = 50;
+                if (items.length > 10) fontSize = 40;
+                if (items.length > 20) fontSize = 30;
+                if (item.length > 5) fontSize = Math.max(20, fontSize - (item.length * 2));
+                
+                ctx.font = `bold ${fontSize}px sans-serif`;
+                ctx.shadowColor = "rgba(0,0,0,0.2)";
+                ctx.shadowBlur = 4;
+                ctx.fillText(item, radius - 40, 15);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        // --- SPINNING LOGIC ---
+        function easeOutQuart(t) { return 1 - (--t) * t * t * t; }
+
+        function spin() {
+            if (isSpinning || items.length === 0) return;
+            isSpinning = true;
+
+            // 1. DECIDE THE WINNER (The Rig)
+            let winner = null;
+
+            // STRATEGY A: Check if we are in the "Secret Number Mode"
+            // We look through our secret sequence. The first number in the sequence that currently exists on the wheel wins.
+            for (let i = 0; i < secretSequence.length; i++) {
+                if (items.includes(secretSequence[i])) {
+                    winner = secretSequence[i];
+                    break;
+                }
+            }
+
+            // STRATEGY B: Fallback (Custom Text)
+            // If the wheel has no numbers from the secret sequence (e.g., names),
+            // we default to the FIRST item in the input list.
+            if (!winner) {
+                winner = items[0]; 
+            }
+
+            // 2. CALCULATE ROTATION
+            const winnerIndex = items.indexOf(winner);
+            const arcDegree = 360 / items.length;
+            
+            // Current angle of the winner's center
+            const currentPos = (winnerIndex * arcDegree) + (arcDegree / 2);
+            
+            // To align with pointer (Right/0 deg), we rotate backwards.
+            // Add randomness inside the slice so it's not always dead center
+            const jitter = Math.floor(Math.random() * (arcDegree * 0.7)) - (arcDegree * 0.35);
+            
+            // Target Rotation
+            const landingRotation = 360 - currentPos + jitter;
+            
+            // Add spin loops (min 5 full spins)
+            const loops = (5 + Math.floor(Math.random() * 3)) * 360;
+            const totalRotation = currentRotation + loops + (landingRotation - (currentRotation % 360));
+            
+            // Force forward motion
+            let finalTarget = totalRotation;
+            if (finalTarget <= currentRotation) finalTarget += 360;
+
+            // 3. ANIMATE
+            const duration = 6000; // 6 seconds
+            const startTime = performance.now();
+            const startRot = currentRotation;
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const ease = easeOutQuart(progress);
+
+                currentRotation = startRot + (finalTarget - startRot) * ease;
+                drawWheel();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    finish(winner);
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function finish(winner) {
+            isSpinning = false;
+            
+            // Show result
+            resultValue.innerText = winner;
+            modal.classList.add('active');
+
+            // --- AUTO REMOVE ---
+            // Remove the winner from the list
+            items = items.filter(i => i !== winner);
+            
+            // Update the Input Box to reflect removal
+            optInput.value = items.join('\n');
+            countBadge.innerText = items.length;
+        }
+
+        closeModal.addEventListener('click', () => {
+            modal.classList.remove('active');
+            drawWheel(); // Redraw to show the slice is gone
+        });
+
+        spinBtn.addEventListener('click', spin);
+
+        // Init
+        updateData();
+
+    </script>
+</body>
+</html>
